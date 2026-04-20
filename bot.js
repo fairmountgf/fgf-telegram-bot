@@ -151,8 +151,10 @@ const server = http.createServer(async (req, res) => {
       // Send to TMS Agent
       let reply;
       try {
-        const result = await callTmsAgent(text, telegramUserId.toString());
-        reply = result.reply || result.error || 'Something went wrong. Try again.';
+const result = await callTmsAgent(text, telegramUserId.toString());
+console.log('TMS Agent response:', JSON.stringify(result));
+reply = result.reply || result.error || 'Something went wrong. Try again.';
+
       } catch (e) {
         console.error('Agent error:', e);
         reply = '⚠️ Connection error. The TMS might be busy. Try again in a moment.';
