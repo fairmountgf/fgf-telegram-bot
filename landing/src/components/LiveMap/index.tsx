@@ -1,160 +1,191 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import type { TooltipState } from '@/types/map';
 import { MOCK_ROUTES } from '@/data/mockRoutes';
+import type { RouteData } from '@/types/map';
 
-const MapCanvas = dynamic(() => import('./MapCanvas'), { ssr: false });
-const RouteTooltip = dynamic(() => import('./RouteTooltip'), { ssr: false });
+const LeafletMap = dynamic(() => import('./LeafletMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full flex items-center justify-center bg-bg-card">
+      <div className="text-text-muted text-sm">Loading dispatch map…</div>
+    </div>
+  ),
+});
 
-const EQUIPMENT_COLORS: Record<string, string> = {
-  'Gooseneck Trailer': '#00d4ff',
-  'Flatbed Trailer': '#00ff88',
-  'Hotshot Trailer': '#ff6b35',
-  'Pickup Truck': '#a78bfa',
+const EQUIPMENT_ABBR: Record<string, string> = {
+  'Gooseneck Trailer': 'GN',
+  'Flatbed Trailer': 'FB',
+  'Hotshot Trailer': 'HT',
+  'Pickup Truck': 'PU',
 };
 
 export default function LiveMap() {
-  const [tooltip, setTooltip] = useState<TooltipState>({
-    visible: false,
-    x: 0,
-    y: 0,
-    route: null,
-  });
+  const [activeRoute, setActiveRoute] = useState<RouteData | null>(null);
+  const [tick, setTick] = useState(0);
+
+  // Pulse the "new load" indicator every few seconds
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 4000);
+    return () => clearInterval(t);
+  }, []);
 
   return (
-    <section id="live-map" className="section-padding bg-bg-primary relative">
-      {/* Section header */}
+    <section id="live-map" className="section-pad bg-bg-primary relative">
+      <div className="divider absolute top-0 left-0 right-0" />
+
       <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full glass border border-accent-green/20 mb-4">
-            <span className="w-2 h-2 rounded-full bg-accent-green animate-pulse" />
-            <span className="text-xs font-medium text-accent-green uppercase tracking-widest">
-              Live Freight Network
-            </span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white mb-4">
-            Loads Moving{' '}
-            <span className="text-gradient-blue">Right Now</span>
-          </h2>
-          <p className="text-text-secondary text-lg max-w-xl mx-auto">
-            Real-time hot shot freight across every major corridor. Hover a
-            route to see details.
-          </p>
-        </div>
-
-        {/* Map card */}
-        <div className="relative rounded-2xl overflow-hidden glass border border-white/[0.08] shadow-glass">
-          {/* Map */}
-          <div className="relative">
-            <MapCanvas routes={MOCK_ROUTES} onTooltipChange={setTooltip} />
-          </div>
-
-          {/* Tooltip — fixed position overlay */}
-          {tooltip.visible && tooltip.route && (
-            <div
-              className="fixed pointer-events-none z-50"
-              style={{ left: tooltip.x + 12, top: tooltip.y - 10 }}
-            >
-              <div className="glass border border-accent-blue/30 rounded-xl p-4 min-w-[220px] shadow-[0_0_24px_rgba(0,212,255,0.2)]">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="text-sm font-bold text-white">
-                    {tooltip.route.origin.city}, {tooltip.route.origin.state}
-                  </div>
-                  <div className="text-accent-blue text-xs font-bold">→</div>
-                  <div className="text-sm font-bold text-white">
-                    {tooltip.route.destination.city},{' '}
-                    {tooltip.route.destination.state}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 mb-3">
-                  <div className="bg-white/[0.04] rounded-lg p-2">
-                    <div className="text-lg font-black text-accent-green">
-                      ${tooltip.route.ratePerMile.toFixed(2)}/mi
-                    </div>
-                    <div className="text-[10px] text-text-muted uppercase tracking-wide">
-                      Rate
-                    </div>
-                  </div>
-                  <div className="bg-white/[0.04] rounded-lg p-2">
-                    <div className="text-lg font-black text-white">
-                      {tooltip.route.miles.toLocaleString()}
-                    </div>
-                    <div className="text-[10px] text-text-muted uppercase tracking-wide">
-                      Miles
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="px-2 py-0.5 rounded-md text-[11px] font-medium border"
-                    style={{
-                      color: EQUIPMENT_COLORS[tooltip.route.equipment] ?? '#00d4ff',
-                      borderColor: (EQUIPMENT_COLORS[tooltip.route.equipment] ?? '#00d4ff') + '33',
-                      backgroundColor: (EQUIPMENT_COLORS[tooltip.route.equipment] ?? '#00d4ff') + '11',
-                    }}
-                  >
-                    {tooltip.route.equipment}
-                  </span>
-                  <span className="text-[11px] text-text-muted">
-                    {tooltip.route.weight}
-                  </span>
-                </div>
-              </div>
+        {/* Header */}
+        <div className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <div className="dot-live" />
+              <span className="text-xs font-bold text-accent-red uppercase tracking-[0.16em]">
+                Live Freight Network
+              </span>
             </div>
-          )}
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight uppercase"
+              style={{ letterSpacing: '-0.02em' }}>
+              Loads Moving{' '}
+              <span className="text-gradient-amber">Right Now</span>
+            </h2>
+            <p className="mt-3 text-text-secondary text-base max-w-lg">
+              Real-time hot shot routes across every major corridor. Hover a route on
+              the map or a load in the board for details.
+            </p>
+          </div>
 
-          {/* Overlay gradient bottom */}
-          <div className="absolute bottom-0 left-0 right-0 h-16 pointer-events-none bg-gradient-to-t from-bg-card/40 to-transparent" />
+          <div className="flex items-center gap-6 shrink-0">
+            <div className="text-right">
+              <div className="text-2xl font-black text-accent-amber">{MOCK_ROUTES.length}</div>
+              <div className="text-xs text-text-muted uppercase tracking-wider">Active Loads</div>
+            </div>
+            <div className="text-right">
+              <div className="text-2xl font-black text-accent-orange">
+                ${(MOCK_ROUTES.reduce((s, r) => s + r.ratePerMile, 0) / MOCK_ROUTES.length).toFixed(2)}
+              </div>
+              <div className="text-xs text-text-muted uppercase tracking-wider">Avg $/mi</div>
+            </div>
+          </div>
         </div>
 
-        {/* Legend */}
-        <div className="mt-6 flex flex-wrap justify-center gap-4">
-          {Object.entries(EQUIPMENT_COLORS).map(([type, color]) => (
-            <div key={type} className="flex items-center gap-2">
-              <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: color }}
+        {/* Main dispatch board */}
+        <div
+          className="panel overflow-hidden"
+          style={{ borderRadius: '12px' }}
+        >
+          <div className="flex flex-col lg:flex-row">
+            {/* Map — 70% */}
+            <div className="flex-1 relative" style={{ minHeight: '480px' }}>
+              <LeafletMap
+                routes={MOCK_ROUTES}
+                activeId={activeRoute?.id ?? null}
+                onRouteHover={setActiveRoute}
               />
-              <span className="text-xs text-text-secondary">{type}</span>
+              {/* Attribution */}
+              <div className="absolute bottom-2 right-2 z-10 text-[10px] text-text-muted opacity-40">
+                © CartoDB © OpenStreetMap
+              </div>
             </div>
-          ))}
-        </div>
 
-        {/* Stats bar */}
-        <div className="mt-8 grid grid-cols-3 gap-4">
-          {[
-            { label: 'Active Routes', value: MOCK_ROUTES.length, suffix: '' },
-            {
-              label: 'Avg Rate',
-              value: (
-                MOCK_ROUTES.reduce((s, r) => s + r.ratePerMile, 0) /
-                MOCK_ROUTES.length
-              ).toFixed(2),
-              prefix: '$',
-              suffix: '/mi',
-            },
-            {
-              label: 'Total Miles',
-              value: MOCK_ROUTES.reduce((s, r) => s + r.miles, 0).toLocaleString(),
-              suffix: ' mi',
-            },
-          ].map((stat) => (
+            {/* Load board — 30% */}
             <div
-              key={stat.label}
-              className="text-center p-4 rounded-xl glass border border-white/[0.06]"
+              className="w-full lg:w-72 flex flex-col shrink-0"
+              style={{
+                borderLeft: '1px solid rgba(255,255,255,0.06)',
+                background: '#0e1118',
+              }}
             >
-              <div className="text-2xl font-black text-white">
-                {(stat as { prefix?: string }).prefix ?? ''}
-                {stat.value}
-                {stat.suffix}
+              {/* Board header */}
+              <div
+                className="flex items-center justify-between px-4 py-3"
+                style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="dot-live" />
+                  <span className="text-xs font-bold text-text-secondary uppercase tracking-widest">
+                    Load Board
+                  </span>
+                </div>
+                <span className="text-xs text-accent-amber font-mono">
+                  {MOCK_ROUTES.length} open
+                </span>
               </div>
-              <div className="text-xs text-text-muted uppercase tracking-wider mt-1">
-                {stat.label}
+
+              {/* Load rows */}
+              <div className="flex-1 overflow-y-auto divide-y divide-white/[0.04]">
+                {MOCK_ROUTES.map((route, i) => {
+                  const isActive = activeRoute?.id === route.id;
+                  return (
+                    <div
+                      key={route.id}
+                      onMouseEnter={() => setActiveRoute(route)}
+                      onMouseLeave={() => setActiveRoute(null)}
+                      className="px-4 py-3 cursor-pointer transition-colors duration-150"
+                      style={{
+                        background: isActive ? 'rgba(249,115,22,0.06)' : 'transparent',
+                        borderLeft: isActive ? '2px solid #f97316' : '2px solid transparent',
+                        borderBottom: '1px solid rgba(255,255,255,0.04)',
+                      }}
+                    >
+                      {/* Route */}
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="text-sm font-bold text-white">
+                          {route.origin.state}
+                          <span className="text-text-muted mx-1.5 font-normal">→</span>
+                          {route.destination.state}
+                        </div>
+                        <span className="text-xs font-bold text-accent-amber">
+                          ${route.ratePerMile.toFixed(2)}/mi
+                        </span>
+                      </div>
+
+                      {/* Details */}
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs text-text-muted">
+                          {route.origin.city} → {route.destination.city}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                            style={{
+                              background: 'rgba(245,158,11,0.1)',
+                              color: '#f59e0b',
+                              border: '1px solid rgba(245,158,11,0.2)',
+                            }}
+                          >
+                            {EQUIPMENT_ABBR[route.equipment] ?? 'EQ'}
+                          </span>
+                          <span className="text-[10px] text-text-muted">
+                            {route.miles.toLocaleString()} mi
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Hover detail */}
+                      {isActive && (
+                        <div className="mt-2 pt-2 text-xs text-text-secondary" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                          {route.weight} · {route.equipment}
+                          <span className="ml-2 text-accent-green font-bold">
+                            ${(route.ratePerMile * route.miles).toLocaleString(undefined, { maximumFractionDigits: 0 })} total
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Board footer */}
+              <div
+                className="px-4 py-3 text-xs text-text-muted text-center"
+                style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
+              >
+                Updated · Just now
               </div>
             </div>
-          ))}
+          </div>
         </div>
       </div>
     </section>
